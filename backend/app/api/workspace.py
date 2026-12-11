@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from app.api.internal import UserClient, execute_rpc
+from app.api.knowledge_files import file_route
 
 router = APIRouter(prefix="/internal/workspace", tags=["ateliers internes"])
 UUID_PATTERN = r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"
@@ -13,7 +14,7 @@ UUID_PATTERN = r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0
 
 @router.get("")
 def overview(client: UserClient):
-    return execute_rpc(client, "workspace_api", {"p_action": "overview"})
+    return execute_rpc(client, "knowledge_api", {"p_action": "overview"})
 
 
 @router.api_route("/{path:path}", methods=["GET", "POST", "PATCH"])
@@ -21,6 +22,14 @@ async def workspace_route(path: str, request: Request, client: UserClient):
     action = None
     resource_id = None
     method = request.method
+    if path == "files" and method == "POST":
+        return await file_route("upload", None, request, client)
+    file_match = re.fullmatch(rf"files/{UUID_PATTERN}/download", path)
+    if file_match and method == "GET":
+        return await file_route("download", file_match[1], request, client)
+    verify_match = re.fullmatch(rf"items/{UUID_PATTERN}/verify", path)
+    if verify_match and method == "POST":
+        return await file_route("verify", verify_match[1], request, client)
     if method == "POST" and path in ("items", "releases", "search"):
         action = {"items": "save_item", "releases": "prepare_release", "search": "search_sources"}[
             path
@@ -55,7 +64,7 @@ async def workspace_route(path: str, request: Request, client: UserClient):
             raise HTTPException(422, "Objet JSON attendu.")
     result = execute_rpc(
         client,
-        "workspace_api",
+        "knowledge_api" if action in ("get_item", "save_item") else "workspace_api",
         {
             "p_action": action,
             "p_id": resource_id,

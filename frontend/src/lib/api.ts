@@ -3,7 +3,7 @@ const apiBaseUrl = configuredBase || (import.meta.env.DEV ? 'http://127.0.0.1:80
 
 export const internalApiConfigured = Boolean(apiBaseUrl)
 
-export async function internalRequest<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
+export async function internalResponse(path: string, token: string, init: RequestInit = {}): Promise<Response> {
   if (!apiBaseUrl) throw new Error('API interne indisponible sur cette publication statique.')
   const response = await fetch(`${apiBaseUrl}${path}`, {
     ...init,
@@ -22,7 +22,11 @@ export async function internalRequest<T>(path: string, token: string, init: Requ
     } catch { /* Réponse non JSON. */ }
     throw new Error(detail)
   }
-  return response.json() as Promise<T>
+  return response
+}
+
+export async function internalRequest<T>(path: string, token: string, init: RequestInit = {}): Promise<T> {
+  return (await internalResponse(path, token, init)).json() as Promise<T>
 }
 
 export async function getApiHealth(): Promise<'available' | 'unavailable'> {

@@ -10,7 +10,7 @@ Depuis la racine, avec Node.js 22.12+ et les dépendances frontend installées :
 
 ```powershell
 npm.cmd --prefix frontend run build
-node --experimental-strip-types --test tests/console-edge.test.mts
+node --experimental-strip-types --test tests/console-edge.test.mts tests/knowledge-edge.test.mts
 ```
 
 Les tests Edge utilisent des dépendances simulées sans contacter Supabase : JWT absent/refusé, CORS, routes autorisées, transmission du jeton utilisateur et des bons paramètres RPC, tailles de corps et erreurs. La limite des ateliers est de 250 000 octets ; celle des anciennes routes de cas reste de 16 000 octets.
@@ -56,6 +56,26 @@ $env:WORKSPACE_BROWSER_TEST = '1'
 
 Relancer ensuite la commande Node ci-dessus. Le script utilise `C:/Program Files/Google/Chrome/Application/chrome.exe`. Il parcourt les cinq rubriques, importe un fichier, sauvegarde/recharge les données, lance une expérience, vérifie le téléchargement Markdown, les évaluations et la validation distincte. Il vérifie aussi les erreurs JavaScript et l’absence de débordement horizontal à 390 px. Les captures vont dans `.cache/`, ignoré par Git. Retirer `WORKSPACE_BROWSER_TEST` pour les contrôles API seuls.
 
+## Originaux et intégrité des connaissances
+
+La migration `20261211000000_knowledge_file_storage.sql` doit être appliquée **en local**. Avec `$taskLocal` préparé ci-dessus :
+
+```powershell
+@{
+  url = $taskLocal['API_URL']
+  public = $taskLocal['PUBLISHABLE_KEY']
+  secret = $taskLocal['SERVICE_ROLE_KEY']
+} | ConvertTo-Json -Compress | node --experimental-strip-types tests/knowledge-storage-local.mts
+```
+
+Ce script exécute le véritable handler Edge contre Auth, PostgreSQL et Storage locaux. Il crée trois comptes et ses seuls fichiers temporaires, puis les nettoie. Il vérifie texte/métadonnées/historique, SHA-256 et téléchargement exact, révisions et conflit avec un nouveau fichier conservé, PDF avec passages manuels, texte seul, ancien import incomplet, rôle interne, CRUD directs refusés, refus de faux contrôle, original altéré ou manquant et texte divergent de l’historique.
+
+Pour tester le même contrat avec FastAPI, lancer l’API locale sur `127.0.0.1:8001`, puis ajouter `apiBase = 'http://127.0.0.1:8001/api/v1'` à l’objet transmis. Pour le parcours Chrome, préparer le pilote temporaire décrit plus haut, démarrer Vite avec les clés locales et `VITE_API_BASE_URL=http://127.0.0.1:8001/api/v1`, puis définir `$env:STORAGE_BROWSER_TEST='1'`. Le parcours importe un original UTF-8, sauvegarde, recharge, vérifie et télécharge les octets exacts ; il contrôle aussi les erreurs JavaScript et les débordements à 390 px.
+
+Le 11 décembre 2026 : build frontend réussi ; 14 tests Edge réussis ; 7 tests Python réussis avec la pile locale ; scénarios existants des ateliers réussis ; tests de conservation réels réussis avec le handler Edge et FastAPI ; parcours Chrome de conservation ordinateur/mobile réussi. Une unique fixture distante a également confirmé upload, texte, historique, contrôle et téléchargement exact sur **IA FOR CLOUD**, puis a été supprimée sans supprimer de contribution existante.
+
+Le script `infra/check_knowledge_storage_remote.py` n’est pas un test courant : il refuse tout autre projet et exige `allow_fixture: true` sur stdin. Son utilisation relève de la procédure explicite de la décision 0005, après les tests locaux et le plan de migration à blanc. Il n’altère ni mot de passe ni contribution existante et clôt sa propre session.
+
 ## Travail restant
 
-Les essais du futur dialogue connecté, de Storage, des quotas et de la génération réelle restent à écrire après choix des contrats et du modèle. La CI et les critères d’acceptation du MVP restent à fixer avec l’équipe. Les fixtures locales ne sont ni des sources cloud ni des preuves de qualité des futures recommandations.
+Les essais du futur dialogue connecté, des quotas IA, de la restauration de sauvegardes et de la génération réelle restent à écrire après choix des contrats et du modèle. La CI et les critères d’acceptation du MVP restent à fixer avec l’équipe. Les fixtures locales ne sont ni des sources cloud ni des preuves de qualité des futures recommandations.

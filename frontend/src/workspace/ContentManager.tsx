@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import type { Role } from '../ConsoleCases'
 import { Modal, State, EmptyState, dateLabel, type Workspace } from './shared'
-import { kindLabels, progressLabels, providers, type Item, type ItemFields, type Kind, type Provider, type SourceExcerpt } from './types'
+import { kindLabels, progressLabels, providers, type Item, type ItemFields, type Kind, type Provider, type SourceExcerpt, type KnowledgeFile, type StorageVerification } from './types'
 
 function ItemEditor({ kind, item, workspace, close }: { kind: Kind; item: Item | null; workspace: Workspace; close: () => void }) {
   const label = kindLabels[kind]
@@ -10,25 +10,64 @@ function ItemEditor({ kind, item, workspace, close }: { kind: Kind; item: Item |
   } : { kind, provider: 'multi', title: '', content: '', url: '', metadata: kind === 'source' ? { origin: 'team' } : kind === 'check' ? { progress: 'not_run' } : kind === 'feedback' ? { progress: 'open' } : {} })
   const [fileError, setFileError] = useState('')
   const [pastRevision, setPastRevision] = useState('')
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [receipt, setReceipt] = useState<KnowledgeFile | null>(null)
+  const [savedItem, setSavedItem] = useState(item)
+  const [working, setWorking] = useState(false)
+  const [verification, setVerification] = useState<StorageVerification | null>(null)
+  const dismiss = () => { if (!working) close() }
   const meta = (key: string, value: string) => setFields((current) => ({ ...current, metadata: { ...current.metadata, [key]: value } }))
   async function importText(file?: File) {
     if (!file) return
     setFileError('')
-    if (!/\.(txt|md)$/i.test(file.name) || file.size > 102400) { setFileError('Choisis un fichier .txt ou .md de 100 Ko maximum.'); return }
+    const pdf = /\.pdf$/i.test(file.name)
+    if (!/\.(txt|md|pdf)$/i.test(file.name) || !file.size || file.size > (pdf ? 5242880 : 102400)) { setFileError('Choisis un texte .txt/.md (100 Kio) ou un PDF (5 Mio), non vide.'); return }
     try {
+      if (pdf) {
+        setSelectedFile(file); setReceipt(null)
+        setFields((current) => ({ ...current, metadata: { ...current.metadata, imported_filename: file.name } }))
+        return
+      }
       const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
       if (content.length > 60000) { setFileError('Le texte dépasse 60 000 caractères. Réduis-le ou répartis-le en plusieurs fiches.'); return }
+      setSelectedFile(file); setReceipt(null)
       setFields((current) => ({ ...current, content, metadata: { ...current.metadata, imported_filename: file.name } }))
     } catch { setFileError('Le fichier doit contenir du texte UTF-8 lisible.') }
   }
   async function save(event: FormEvent) {
     event.preventDefault()
-    const result = await workspace.act<Item>('Contribution enregistrée dans l’espace de l’équipe.', item ? `/items/${item.id}` : '/items', { ...fields, ...(item ? { expected_revision: item.revision } : {}) }, item ? 'PATCH' : 'POST')
-    if (result) close()
+    setWorking(true); setFileError(''); workspace.setError(''); workspace.setNotice('')
+    try {
+      let original = receipt
+      if (selectedFile && !original) {
+        original = await workspace.read<KnowledgeFile>('/files', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(selectedFile.name) }, body: selectedFile })
+        setReceipt(original)
+      }
+      const result = await workspace.read<Item>(savedItem ? `/items/${savedItem.id}` : '/items', { method: savedItem ? 'PATCH' : 'POST', body: JSON.stringify({ ...fields, ...(original ? { file_id: original.id } : {}), ...(savedItem ? { expected_revision: savedItem.revision } : {}) }) })
+      setSavedItem(result); setSelectedFile(null); setReceipt(null)
+      const check = await workspace.read<StorageVerification>(`/items/${result.id}/verify`, { method: 'POST' })
+      setVerification(check)
+      await workspace.refresh()
+      if (!check.verified || result.content !== fields.content.replace(/^ +| +$/g, '')) throw new Error('La fiche existe, mais sa sauvegarde complète n’est pas confirmée. Consulte le contrôle ci-dessous ; réimporte l’original si nécessaire.')
+      workspace.setNotice(`Sauvegarde vérifiée · révision ${check.revision} · texte, métadonnées et historique${check.attachment ? ' + original relu et contrôlé' : ''}.`)
+      close()
+    } catch (cause) { setFileError(cause instanceof Error ? cause.message : 'Sauvegarde non confirmée. Le formulaire est conservé.') }
+    finally { setWorking(false) }
+  }
+  async function checkSaved(download = false) {
+    if (!savedItem) return
+    setWorking(true); setFileError('')
+    try {
+      if (download && savedItem.attachment) await workspace.download(savedItem.attachment.id, savedItem.attachment.filename)
+      const check = await workspace.read<StorageVerification>(`/items/${savedItem.id}/verify`, { method: 'POST' })
+      setVerification(check); await workspace.refresh()
+    } catch (cause) { setFileError(cause instanceof Error ? cause.message : 'Vérification indisponible.') }
+    finally { setWorking(false) }
   }
   const historical = item?.history?.find((entry) => String(entry.revision) === pastRevision)
-  return <Modal title={item ? `${label.singular} · révision ${item.revision}` : `Ajouter : ${label.singular.toLowerCase()}`} close={close}>
+  return <Modal title={savedItem ? `${label.singular} · révision ${savedItem.revision}` : `Ajouter : ${label.singular.toLowerCase()}`} close={dismiss}>
     <form className="workspace-form" onSubmit={save}>
+      <fieldset className="storage-editor-fields wide" disabled={working}>
       {workspace.error && <p className="alert error wide" role="alert">{workspace.error}</p>}
       <label className="wide">Titre<input autoFocus required minLength={3} maxLength={160} value={fields.title} onChange={(event) => setFields({ ...fields, title: event.target.value })} placeholder="Un titre précis pour retrouver cette contribution" /></label>
       {['source', 'criterion', 'reference'].includes(kind) && <label>Cloud concerné<select value={fields.provider} onChange={(event) => setFields({ ...fields, provider: event.target.value as Provider })}>{Object.entries(providers).map(([value, text]) => <option value={value} key={value}>{text}</option>)}</select></label>}
@@ -37,12 +76,15 @@ function ItemEditor({ kind, item, workspace, close }: { kind: Kind; item: Item |
       {kind === 'criterion' && <label>Nature du critère<select value={fields.metadata.criterion_type ?? 'blocking'} onChange={(event) => meta('criterion_type', event.target.value)}><option value="blocking">Contrainte bloquante</option><option value="preference">Préférence</option><option value="tradeoff">Compromis à expliquer</option></select></label>}
       {kind === 'reference' && <label className="wide">Question de référence<textarea required minLength={3} maxLength={2000} rows={3} value={fields.metadata.question ?? ''} onChange={(event) => meta('question', event.target.value)} placeholder="Quelle question souhaites-tu utiliser pour évaluer Kora ?" /></label>}
       {(kind === 'feedback' || kind === 'check') && <label>État déclaré<select value={fields.metadata.progress} onChange={(event) => meta('progress', event.target.value)}>{(kind === 'check' ? ['not_run', 'passed', 'failed'] : ['open', 'in_progress', 'resolved']).map((value) => <option key={value} value={value}>{progressLabels[value]}</option>)}</select></label>}
-      {kind === 'source' && <label className="wide import-field">Importer un texte .txt / .md<input type="file" accept=".txt,.md,text/plain,text/markdown" onChange={(event) => void importText(event.target.files?.[0])} /><small>100 Ko maximum. Pour un PDF, colle ici les passages utiles et leur référence.</small>{fileError && <span className="field-error" role="alert">{fileError}</span>}</label>}
+      {kind === 'source' && <label className="wide import-field">Joindre un original .txt / .md / .pdf<input type="file" accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" onChange={(event) => void importText(event.target.files?.[0])} /><small>Texte UTF-8 : 100 Kio. PDF : 5 Mio, original intégral conservé ; colle les passages utiles dans le contenu (aucune extraction automatique). Le fichier sera envoyé avec « Enregistrer ».</small>{selectedFile && <strong>Prêt à enregistrer : {selectedFile.name} · {selectedFile.size.toLocaleString('fr-FR')} octets</strong>}</label>}
       <label className="wide">{label.content}<textarea required minLength={5} maxLength={60000} rows={kind === 'source' || kind === 'prompt' ? 12 : 7} value={fields.content} onChange={(event) => setFields({ ...fields, content: event.target.value })} placeholder={kind === 'prompt' ? 'Précise le rôle, les questions à poser, le style et les preuves à exiger. Les sources restent du contexte non fiable.' : 'Saisis un contenu utile, ses hypothèses et ses limites.'} /><small>{fields.content.length.toLocaleString('fr-FR')} / 60 000 caractères · enregistrement explicite avec le bouton ci-dessous</small></label>
       {kind === 'source' && <p className="form-explanation wide">Une fiche enregistrée prépare le corpus de connaissances. Elle ne modifie pas les paramètres d’un modèle et ne devient pas automatiquement une source validée.</p>}
       {kind === 'prompt' && <p className="form-explanation wide">Ces consignes pourront guider le futur modèle. Elles sont testables dans une configuration figée ; aucune génération réelle n’est activée.</p>}
       {item?.history && item.history.length > 1 && <details className="wide revision-history"><summary>Historique des sauvegardes ({item.history.length})</summary><label>Révision à consulter<select value={pastRevision} onChange={(event) => setPastRevision(event.target.value)}><option value="">Choisir une révision</option>{item.history.map((entry) => <option key={entry.revision} value={entry.revision}>Révision {entry.revision} · {dateLabel(entry.created_at)}</option>)}</select></label>{historical && <pre>{historical.snapshot.content}</pre>}</details>}
-      <div className="form-actions wide"><button className="primary-button" disabled={workspace.busy}>{workspace.busy ? 'Enregistrement…' : 'Enregistrer le brouillon'}</button><button type="button" className="outline-button" onClick={close}>Annuler</button></div>
+      {savedItem && <section className="storage-proof wide" aria-label="Contrôle de la sauvegarde"><h3>Sauvegarde dans Supabase</h3><p>Texte, métadonnées et historique : révision {savedItem.revision} enregistrée. Les modifications du formulaire attendent « Enregistrer ».</p>{savedItem.attachment ? <p>Original privé : <strong>{savedItem.attachment.filename}</strong> · {savedItem.attachment.byte_size.toLocaleString('fr-FR')} octets</p> : savedItem.metadata.imported_filename ? <p className="field-error">Ancien import : le texte est conservé, mais l’original est absent. Joins à nouveau le fichier pour le conserver intégralement.</p> : <p>Aucun fichier joint : cette contribution contient du texte saisi.</p>}<div className="form-actions"><button type="button" className="outline-button" onClick={() => void checkSaved()}>Vérifier la sauvegarde</button>{savedItem.attachment && <button type="button" className="outline-button" onClick={() => void checkSaved(true)}>Télécharger l’original</button>}</div>{verification && <div role="status"><p><strong>{verification.verified ? 'Sauvegarde vérifiée' : 'Sauvegarde incomplète ou contrôle en échec'}</strong> · {dateLabel(verification.checked_at)} · révision {verification.revision}</p><p>Texte et historique : {verification.text_verified ? 'cohérents' : 'incohérents'}. Original : {verification.file_verified === true ? 'relu, taille et empreinte conformes' : verification.file_verified === false ? 'absent ou altéré' : verification.file_expected ? 'à réimporter' : 'non fourni'}.</p><details><summary>Empreintes SHA-256</summary><p className="storage-hash">Texte : {verification.text_sha256}</p>{verification.attachment && <p className="storage-hash">Original : {verification.attachment.sha256}</p>}</details></div>}</section>}
+      </fieldset>
+      {fileError && <p className="alert error wide" role="alert">{fileError}</p>}
+      <div className="form-actions wide"><button className="primary-button" disabled={working || workspace.busy}>{working ? 'Sauvegarde et relecture…' : 'Enregistrer le brouillon'}</button><button type="button" disabled={working} className="outline-button" onClick={dismiss}>Annuler</button></div>
     </form>
   </Modal>
 }

@@ -2,7 +2,7 @@
 
 ## État réel
 
-Ce guide décrit le développement local. La console partagée est raccordée à Supabase selon la [décision 0003](decisions/0003-console-hebergee-sur-supabase.md) et le [guide de déploiement](deploiement-console-supabase.md). Le compte et les clés de développement restent distincts de ceux de l’environnement partagé. FastAPI et l’Edge Function utilisent les mêmes fonctions PostgreSQL `console_api` et `workspace_api`.
+Ce guide décrit le développement local. La console partagée est raccordée à Supabase selon la [décision 0003](decisions/0003-console-hebergee-sur-supabase.md) et le [guide de déploiement](deploiement-console-supabase.md). Le compte et les clés de développement restent distincts de ceux de l’environnement partagé. FastAPI et l’Edge Function utilisent les mêmes fonctions PostgreSQL `console_api`, `workspace_api` et `knowledge_api`.
 
 La console React est accessible à `http://127.0.0.1:5173/#/console` lorsque le frontend, l’API et Supabase local sont lancés. Une connexion Supabase Auth et un rôle dans `internal_members` sont nécessaires. Les cinq espaces proposent des outils persistants. Le [guide des ateliers](console-ateliers.md) décrit l’import de fiches Cloud, les consignes, les exemples, les configurations, le laboratoire, les retours et les évaluations.
 
@@ -51,7 +51,7 @@ on conflict (user_id) do update set role = excluded.role;
 
 Ces adresses sont des exemples à remplacer. `member` crée et teste ; `reviewer` peut en plus relire ; `publisher` peut relire, publier et réactiver une ancienne version. Le créateur d’une version ne peut pas valider sa propre relecture. Les rôles sont gérés par SQL local pour ce premier lot ; aucune interface de gestion des membres n’est exposée.
 
-L’API vérifie chaque jeton auprès de Supabase Auth, puis le RPC contrôle le rôle côté serveur. Les tables internes ont RLS activé et aucun droit d’accès direct pour `anon` ou `authenticated`. Les appels métier utilisent le jeton utilisateur ; les RPC contrôlés sont la seule entrée du navigateur. Une clé privilégiée ne sert qu’aux opérations d’administration côté serveur et aux fixtures locales. Une URL de console cachée ou un bouton masqué ne constitue pas une autorisation.
+L’API vérifie chaque jeton auprès de Supabase Auth, puis le RPC contrôle le rôle côté serveur. Les tables internes ont RLS activé et aucun droit d’accès direct pour `anon` ou `authenticated`. Les appels métier utilisent le jeton utilisateur ; les RPC contrôlés sont la seule entrée du navigateur. La clé privilégiée reste côté serveur : administration, fixtures locales, conservation et relecture des originaux après contrôle du rôle utilisateur. Configurer `SUPABASE_SECRET_KEY` pour FastAPI ; l’Edge Function utilise la clé serveur injectée par Supabase. Une URL de console cachée ou un bouton masqué ne constitue pas une autorisation.
 
 ## Parcours vérifiable
 

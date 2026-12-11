@@ -120,6 +120,10 @@ try {
     await remove('workspace_events', 'actor_id')
     await remove('workspace_experiments', 'created_by')
     await remove('workspace_releases', 'created_by')
+    const fileRows = await http(`/rest/v1/workspace_files?created_by=in.(${ids})&select=path`, { admin: true })
+    if (fileRows.length) await http('/storage/v1/object/knowledge-sources', { method: 'DELETE', admin: true, body: { prefixes: fileRows.map((file) => file.path) } })
+    await remove('workspace_item_files', 'created_by')
+    await remove('workspace_files', 'created_by')
     await remove('workspace_item_history', 'author_id')
     await remove('workspace_items', 'created_by')
     if (previousActive?.length) {

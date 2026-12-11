@@ -41,7 +41,7 @@ export async function runBrowserChecks({ author, reviewer, password, rpc }) {
     await dialog().getByLabel('Titre', { exact: true }).fill(sourceTitle)
     await dialog().getByLabel('Cloud concerné').selectOption('aws')
     await dialog().getByLabel('Provenance').selectOption('notes')
-    await dialog().getByLabel(/Importer un texte/).setInputFiles({ name: 'connaissances-fixture.md', mimeType: 'text/markdown', buffer: Buffer.from(body) })
+    await dialog().getByLabel(/Joindre un original/).setInputFiles({ name: 'connaissances-fixture.md', mimeType: 'text/markdown', buffer: Buffer.from(body) })
     await save()
     await page.getByRole('heading', { name: sourceTitle, exact: true }).waitFor()
     await page.reload()

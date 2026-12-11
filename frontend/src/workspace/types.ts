@@ -1,11 +1,21 @@
 export type Space = 'cases' | 'knowledge' | 'backend' | 'experience' | 'quality'
 export type Kind = 'source' | 'criterion' | 'prompt' | 'reference' | 'feedback' | 'check'
 export type Provider = 'aws' | 'azure' | 'gcp' | 'multi'
+export type KnowledgeFile = {
+  id: string; filename: string; byte_size: number; sha256: string
+  state: 'pending' | 'stored' | 'missing' | 'corrupted'; verified_at: string | null
+}
+export type StorageVerification = {
+  item_id: string; revision: number; text_sha256: string; text_characters: number
+  text_verified: boolean; file_expected: boolean; attachment: KnowledgeFile | null
+  file_verified: boolean | null; verified: boolean; checked_at: string
+}
 export type Item = {
   id: string; kind: Kind; provider: Provider; title: string; content?: string; url: string
   metadata: Record<string, string>; revision: number; status: 'draft' | 'reviewed' | 'archived'
   created_by: string; modified_by: string; reviewed_by: string | null; updated_at: string
   history?: { revision: number; snapshot: Item; created_at: string }[]
+  attachment?: KnowledgeFile | null; content_sha256?: string; history_matches?: boolean
 }
 export type ItemFields = Pick<Item, 'kind' | 'provider' | 'title' | 'url' | 'metadata'> & { content: string }
 export type Release = {

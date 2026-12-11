@@ -67,12 +67,12 @@ test('les routes des ateliers n’exposent aucune opération arbitraire', () => 
   assert.equal(resolveRoute('GET', '/internal/workspace/items/------------------------------------'), null)
 })
 
-test('les contributions utilisent seulement le RPC workspace_api avec le JWT utilisateur', async () => {
+test('les contributions utilisent knowledge_api avec le JWT utilisateur', async () => {
   let calls = 0
   const handler = createHandler(environment, (async (input, init) => {
     calls++
     if (String(input).endsWith('/auth/v1/user')) return Response.json({ id: 'user' })
-    assert.equal(String(input), environment.url + '/rest/v1/rpc/workspace_api')
+    assert.equal(String(input), environment.url + '/rest/v1/rpc/knowledge_api')
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer member-token')
     const data = JSON.parse(String(init?.body))
     assert.equal(data.p_action, 'save_item')

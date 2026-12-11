@@ -1,6 +1,7 @@
 import { resolveWorkspaceRoute } from './workspace-routes.ts'
+import { resolveFileRoute, knowledgeServices, handleFileRoute, KnowledgeError } from './knowledge-files.ts'
 
-type Environment = { url: string; publicKey: string; allowedOrigins: string[] }
+type Environment = { url: string; publicKey: string; allowedOrigins: string[]; storageKey?: string }
 
 const uuid = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 
@@ -30,14 +31,15 @@ export function createHandler(env: Environment, requestFetch: typeof fetch = fet
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers })
     if (origin && !env.allowedOrigins.includes(origin)) return json({ detail: 'Origine non autorisée.' }, 403)
     if (origin) headers.set('Access-Control-Allow-Origin', origin)
-    headers.set('Access-Control-Allow-Headers', 'authorization, apikey, content-type, x-client-info')
+    headers.set('Access-Control-Allow-Headers', 'authorization, apikey, content-type, x-client-info, x-file-name')
     headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS')
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     const auth = request.headers.get('authorization')
     if (!auth?.match(/^Bearer\s+\S+$/)) return json({ detail: 'Connexion requise.' }, 401)
     if (!env.url || !env.publicKey) return json({ detail: 'Service non configuré.' }, 503)
     const path = new URL(request.url).pathname.replace(/^.*\/console-api/, '').replace(/\/$/, '')
-    const route = resolveRoute(request.method, path)
+    const fileRoute = resolveFileRoute(request.method, path)
+    const route = fileRoute ?? resolveRoute(request.method, path)
     if (!route) return json({ detail: 'Opération introuvable.' }, 404)
     const requestId = crypto.randomUUID()
     headers.set('X-Request-Id', requestId)
@@ -46,6 +48,8 @@ export function createHandler(env: Environment, requestFetch: typeof fetch = fet
         headers: { apikey: env.publicKey, Authorization: auth }, signal: AbortSignal.timeout(8000),
       })
       if (!authResponse.ok) return json({ detail: authResponse.status >= 500 ? 'Service d’identité indisponible.' : 'Session invalide.' }, authResponse.status >= 500 ? 503 : 401)
+      if (fileRoute) return await handleFileRoute(fileRoute, request, knowledgeServices(env, auth, requestFetch), headers)
+      const businessRoute = route as NonNullable<ReturnType<typeof resolveRoute>>
       let payload: unknown = {}
       if (request.method !== 'GET') {
         const maxBytes = 'workspace' in route ? 250000 : 16000
@@ -55,11 +59,12 @@ export function createHandler(env: Environment, requestFetch: typeof fetch = fet
         try { payload = text ? JSON.parse(text) : {} } catch { return json({ detail: 'JSON invalide.' }, 422) }
         if (!payload || Array.isArray(payload) || typeof payload !== 'object') return json({ detail: 'Objet JSON attendu.' }, 422)
       }
-      const workspace = 'workspace' in route
+      const workspace = 'workspace' in businessRoute
+      const knowledge = workspace && ['overview', 'get_item', 'save_item'].includes(businessRoute.action)
       const rpcBody = workspace
-        ? { p_action: route.action, p_id: 'resourceId' in route ? route.resourceId : null, p_payload: payload }
-        : { p_action: route.action, p_case_id: 'caseId' in route ? route.caseId : null, p_version_id: 'versionId' in route ? route.versionId : null, p_payload: payload }
-      const response = await requestFetch(`${env.url}/rest/v1/rpc/${workspace ? 'workspace_api' : 'console_api'}`, {
+        ? { p_action: businessRoute.action, p_id: 'resourceId' in businessRoute ? businessRoute.resourceId : null, p_payload: payload }
+        : { p_action: businessRoute.action, p_case_id: 'caseId' in businessRoute ? businessRoute.caseId : null, p_version_id: 'versionId' in businessRoute ? businessRoute.versionId : null, p_payload: payload }
+      const response = await requestFetch(`${env.url}/rest/v1/rpc/${knowledge ? 'knowledge_api' : workspace ? 'workspace_api' : 'console_api'}`, {
         method: 'POST',
         headers: { apikey: env.publicKey, Authorization: auth, 'Content-Type': 'application/json' },
         body: JSON.stringify(rpcBody),
@@ -71,8 +76,9 @@ export function createHandler(env: Environment, requestFetch: typeof fetch = fet
         return json({ detail: status === 503 ? 'Données internes indisponibles.' : error.message, request_id: requestId }, status)
       }
       const data = await response.json()
-      return json(data, ['create', 'draft', 'test', 'prepare_release', 'run_experiment', 'evaluate'].includes(route.action) || (route.action === 'save_item' && request.method === 'POST') ? 201 : 200)
-    } catch {
+      return json(data, ['create', 'draft', 'test', 'prepare_release', 'run_experiment', 'evaluate'].includes(businessRoute.action) || (businessRoute.action === 'save_item' && request.method === 'POST') ? 201 : 200)
+    } catch (error) {
+      if (error instanceof KnowledgeError) return json({ detail: error.message, request_id: requestId }, error.status)
       return json({ detail: 'Service temporairement indisponible.', request_id: requestId }, 503)
     }
   }

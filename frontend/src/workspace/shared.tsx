@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { internalRequest } from '../lib/api'
+import { internalRequest, internalResponse } from '../lib/api'
 import type { WorkspaceData } from './types'
 import { stateLabels } from './types'
 
@@ -13,6 +13,12 @@ export function useWorkspace(token: string) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const read = useCallback(<T,>(path = '', init: RequestInit = {}) => internalRequest<T>(workspacePath + path, token, init), [token])
+  const download = async (id: string, filename: string) => {
+    const response = await internalResponse(`${workspacePath}/files/${id}/download`, token)
+    const url = URL.createObjectURL(await response.blob())
+    const link = document.createElement('a'); link.href = url; link.download = filename; link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
   const refresh = useCallback(async () => { setData(await read<WorkspaceData>()); }, [read])
   useEffect(() => {
     let current = true
@@ -28,7 +34,7 @@ export function useWorkspace(token: string) {
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Opération impossible.'); return undefined }
     finally { setBusy(false) }
   }
-  return { data, loading, busy, error, notice, read, act, refresh, setError }
+  return { data, loading, busy, error, notice, read, act, refresh, setError, setNotice, download }
 }
 export type Workspace = ReturnType<typeof useWorkspace>
 

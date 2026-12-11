@@ -132,12 +132,17 @@ rollback;
     if handler.count(route_import) != 1 or index.count(handler_import) != 1:
         raise RuntimeError("Les imports source ont changé ; vérifier la préparation du fichier Dashboard.")
     handler = handler.replace(route_import, "", 1).strip()
+    file_import = "import { resolveFileRoute, knowledgeServices, handleFileRoute, KnowledgeError } from './knowledge-files.ts'"
+    if handler.count(file_import) != 1:
+        raise RuntimeError("Vérifier l’import du module de conservation des originaux.")
+    handler = handler.replace(file_import, "", 1).strip()
+    knowledge = (functions / "knowledge-files.ts").read_text(encoding="utf-8")
     index = index.replace(handler_import, "", 1).strip()
     bundle = (
         "// Généré depuis supabase/functions/console-api par infra/prepare_console_dashboard.py.\n"
         "// Coller dans index.ts de la fonction EXISTANTE console-api, puis Deploy updates.\n"
         "// Conserver la vérification JWT activée. Aucune clé à ajouter ici.\n\n"
-        + routes.strip() + "\n\n" + handler + "\n\n" + index + "\n"
+        + routes.strip() + "\n\n" + knowledge.strip() + "\n\n" + handler + "\n\n" + index + "\n"
     )
     return {
         "00_verifier.sql": before,
