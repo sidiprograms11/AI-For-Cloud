@@ -14,6 +14,7 @@ export default defineConfig(({ command }) => {
     'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(shared.supabaseUrl),
     'import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY': JSON.stringify(shared.publishableKey),
     'import.meta.env.VITE_API_BASE_URL': JSON.stringify(shared.supabaseUrl ? `${shared.supabaseUrl}/functions/v1/console-api` : ''),
+    'import.meta.env.VITE_KORA_API_URL': JSON.stringify(shared.supabaseUrl ? `${shared.supabaseUrl}/functions/v1/kora-chat` : ''),
   } : {},
   plugins: [react()],
   build: {
