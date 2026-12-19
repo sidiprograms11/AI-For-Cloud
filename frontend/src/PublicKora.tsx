@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import Brand from './components/Brand'
+import { isProposal, RichMessage } from './components/RichMessage'
 import { supabase } from './lib/supabase'
 import {
   createConversation, KoraApiError, koraApiUrl, listConversations, listMessages, sendMessage,
@@ -10,6 +11,21 @@ import {
 type Message = { id: string; role: 'user' | 'assistant'; text: string; sources?: KoraSource[]; mode?: 'demo' }
 
 const MAX_LENGTH = 2000
+
+// Impression d'une seule proposition (Enregistrer au format PDF dans la fenêtre d'impression).
+function printMessage(id: string) {
+  const target = document.getElementById(id)
+  if (!target) return
+  target.classList.add('print-target')
+  document.body.classList.add('print-one')
+  const reset = () => {
+    target.classList.remove('print-target')
+    document.body.classList.remove('print-one')
+    window.removeEventListener('afterprint', reset)
+  }
+  window.addEventListener('afterprint', reset)
+  window.print()
+}
 const DEMO_REPLY = 'Mode démonstration : Kora n’est pas configurée sur cette publication. Votre message reste dans ce navigateur.'
 
 function useSession() {
@@ -159,16 +175,21 @@ export default function PublicKora() {
             {['Présenter mon besoin cloud', 'Identifier mes contraintes', 'Comprendre le futur dossier'].map((prompt) => <button key={prompt} onClick={() => setDraft(prompt)}>{prompt}<span aria-hidden="true">↗</span></button>)}
           </div>}
         </section> : <div className="message-list" aria-live="polite">
-          {messages.map((message) => <div className={`message message-${message.role}`} key={message.id}>
+          {messages.map((message) => {
+            const proposal = message.role === 'assistant' && !message.mode && isProposal(message.text)
+            return <div className={`message message-${message.role}${proposal ? ' message-proposal' : ''}`} key={message.id} id={`message-${message.id}`}>
             <span className="message-avatar">{message.role === 'assistant' ? <img src="/brand/kora-cloud.png" alt="" /> : 'V'}</span>
-            <div>
-              <strong>{message.role === 'assistant' ? (message.mode === 'demo' ? 'Kora · démonstration' : 'Kora') : 'Vous'}</strong>
-              <p>{message.text}</p>
+            <div className="message-body">
+              <div className="message-head">
+                <strong>{message.role === 'assistant' ? (message.mode === 'demo' ? 'Kora · démonstration' : 'Kora') : 'Vous'}</strong>
+                {proposal && <button type="button" className="message-print" onClick={() => printMessage(`message-${message.id}`)}>Exporter en PDF</button>}
+              </div>
+              {message.role === 'assistant' ? <RichMessage text={message.text} /> : <p>{message.text}</p>}
               {message.sources && message.sources.length > 0 && <ul className="message-sources" aria-label="Sources utilisées">
                 {message.sources.map((source, index) => <li key={index}>{source.url ? <a href={source.url} target="_blank" rel="noreferrer noopener">{source.title}</a> : source.title}{source.provider ? ` · ${source.provider}` : ''}</li>)}
               </ul>}
             </div>
-          </div>)}
+          </div>})}
           {busy && <div className="message message-assistant"><span className="message-avatar"><img src="/brand/kora-cloud.png" alt="" /></span><div><strong>Kora</strong><p className="typing">Préparation de la réponse <span>•••</span></p></div></div>}
         </div>}
       </div>
