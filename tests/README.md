@@ -10,7 +10,7 @@ Depuis la racine, avec Node.js 22.12+ et les dépendances frontend installées :
 
 ```powershell
 npm.cmd --prefix frontend run build
-node --experimental-strip-types --test tests/console-edge.test.mts tests/knowledge-edge.test.mts
+node --experimental-strip-types --test tests/console-edge.test.mts tests/knowledge-edge.test.mts tests/kora-chat.test.mts
 ```
 
 Les tests Edge utilisent des dépendances simulées sans contacter Supabase : JWT absent/refusé, CORS, routes autorisées, transmission du jeton utilisateur et des bons paramètres RPC, tailles de corps et erreurs. La limite des ateliers est de 250 000 octets ; celle des anciennes routes de cas reste de 16 000 octets.
