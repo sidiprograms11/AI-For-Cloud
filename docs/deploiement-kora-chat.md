@@ -5,7 +5,7 @@ Cible : **IA FOR CLOUD** (`qxgingqrkzzqccsluntb`) uniquement. Ne pas réinitiali
 ## 1. Vérifier en local
 
 ```powershell
-node --experimental-strip-types --test tests/kora-chat.test.mts tests/console-edge.test.mts tests/knowledge-edge.test.mts
+node --experimental-strip-types --test tests/kora-chat.test.mts tests/kora-rendu.test.mts tests/console-edge.test.mts tests/knowledge-edge.test.mts
 npm.cmd --prefix frontend run build
 ```
 

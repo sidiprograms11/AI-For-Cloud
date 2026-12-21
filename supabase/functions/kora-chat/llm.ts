@@ -24,9 +24,9 @@ export function geminiProvider(apiKey: string, model: string, requestFetch: type
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: system }] },
             contents: [{ role: 'user', parts: [{ text: user }] }],
-            generationConfig: { temperature: 0.4, maxOutputTokens: 1200 },
+            generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
           }),
-          signal: AbortSignal.timeout(30000),
+          signal: AbortSignal.timeout(60000),
         })
       } catch (error) {
         throw new LlmError(`Gemini injoignable (${(error as Error).name}).`)
