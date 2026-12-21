@@ -7,3 +7,5 @@ Utiliser un fichier par décision, avec un nom descriptif, par exemple `0001-cho
 La décision de socle est enregistrée dans `0001-socle-technique.md`. Les choix de modèles, de versions, de quotas, de conservation et d’hébergement restent ouverts.
 
 Le dialogue public de Kora relié à Gemini et à la configuration active de la console est décrit dans `0006-kora-chat-gemini.md`.
+
+Le rendu des propositions de Kora (mise en forme, schéma d’architecture, export PDF) est décrit dans `0007-rendu-des-propositions-kora.md`.
